@@ -665,7 +665,29 @@ const uint32_t signature_types[] = {
 	0x41545854, // ATXT
 	0x56545854, // VTXT
 	0x56484754, // VHGT
-	0x4D415354 // MAST
+	0x4D415354, // MAST
+	0x494E4343, // INCC
+	0x424F4432, // BOD2
+	0x41544B52, // ATKR
+	0x4E565349, // NVSI
+	0x58415452, // XATR
+	0x584F4350, // XOCP
+	0x584D4250, // XMBP
+	0x5857454D, // XWEM
+	0x41435352, // ACSR
+	0x41434543, // ACEC
+	0x41435052, // ACPR
+	0x41434550, // ACEP
+	0x4143554E, // ACUN
+	0x41434944, // ACID
+	0x52435052, // RCPR
+	0x53504D56, // SPMV
+	0x584C524C, // XLRL
+	0x52435352, // RCSR
+	0x54504943, // TPIC
+	0x52434543, // RCEC
+	0x5243554E, // RCUN
+	0x4F434F52 // OCOR
 };
 
 int main(void) {
@@ -732,12 +754,15 @@ void twoBytes_nextPerFour(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 		if ((*(uint32_t*)&buffer[cur_i] == 0x424E414D) || // BNAM
 			(*(uint32_t*)&buffer[cur_i] == 0x444E414D) || // DNAM
 			(*(uint32_t*)&buffer[cur_i] == 0x4A4E414D) || // JNAM
+			(*(uint32_t*)&buffer[cur_i] == 0x4D4E414D) || // MNAM
+			(*(uint32_t*)&buffer[cur_i] == 0x4F4E414D) || // ONAM
 			(*(uint32_t*)&buffer[cur_i] == 0x504E414D) || // PNAM
 			(*(uint32_t*)&buffer[cur_i] == 0x524E414D) || // RNAM
 			(*(uint32_t*)&buffer[cur_i] == 0x544E414D) || // TNAM
 			(*(uint32_t*)&buffer[cur_i] == 0x564E414D) || // VNAM
 			(*(uint32_t*)&buffer[cur_i] == 0x4E414D30) || // NAM0
 			(*(uint32_t*)&buffer[cur_i] == 0x4D484454) || // MHDT
+			(*(uint32_t*)&buffer[cur_i] == 0x41435352) || // ACSR
 			(*(uint32_t*)&buffer[cur_i] == 0x4C435352) || // LCSR
 			(*(uint32_t*)&buffer[cur_i] == 0x58524744) || // XRGD
 			(*(uint32_t*)&buffer[cur_i] == 0x4E565050) || // NVPP
@@ -751,6 +776,7 @@ void twoBytes_nextPerFour(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 			(*(uint32_t*)&buffer[cur_i] == 0x4C434550) || // LCEP
 			(*(uint32_t*)&buffer[cur_i] == 0x4F465354) || // OFST
 			(*(uint32_t*)&buffer[cur_i] == 0x4C43554E) || // LCUN
+			(*(uint32_t*)&buffer[cur_i] == 0x4143554E) || // ACUN
 			(*(uint32_t*)&buffer[cur_i] == 0x52445341) || // RDSA
 			(*(uint32_t*)&buffer[cur_i] == 0x44415441)) // DATA
 			known = 1;
@@ -1015,7 +1041,7 @@ void GRUP_Special(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 	out_buffer[cur_i + 18] = buffer[cur_i + 17];
 	out_buffer[cur_i + 19] = buffer[cur_i + 16];
 	for (long k = 0; k < (long)(sizeof(global_signature_types) >> 2); k++) {
-		if (*(uint32_t*)&buffer[cur_i] == global_signature_types[k]) {
+		if (*(uint32_t*)&buffer[cur_i + 8] == global_signature_types[k]) {
 			match = 1;
 			break;
 		}
@@ -1065,7 +1091,7 @@ void VMAD_Special(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 	long cur_i = *i;
 	int props_quantity;
 	long pos, type, tifadd;
-	long length, scripts_quantity, fragments_quantity, aliases_quantity;
+	long length, scripts_quantity, fragments_quantity, aliases_quantity, arr_elts;
 
 	void copy_name(long len) {
 		for (long z = 0; z < len; z++) {
@@ -1081,6 +1107,8 @@ void VMAD_Special(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 	out_buffer[cur_i + 9] = buffer[cur_i + 8];
 	out_buffer[cur_i + 10] = buffer[cur_i + 11];
 	out_buffer[cur_i + 11] = buffer[cur_i + 10];
+	if (*(uint16_t*)&out_buffer[cur_i + 8] != 2)
+	    printf("ALERT! VMAD's Object Format is not 2 at offset 0x%lX glob 0x%lX !\n", cur_i + 8, processed_glogal_signature);
 	pos = 12;
 	for (scripts_quantity = *(uint16_t*)&out_buffer[cur_i + 10]; scripts_quantity > 0; scripts_quantity--) { // scripts quantity
 		out_buffer[cur_i + pos] = buffer[cur_i + pos + 1]; // 1 per two, script's name length
@@ -1109,6 +1137,52 @@ void VMAD_Special(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				pos += 2;
 				copy_name(length); // skip the array itself
 				pos = pos + 2 + length;
+			} else if ((type == 0x010D) || (type == 0x010E)) { // Array of Int32/Float
+				out_buffer[cur_i + pos] = buffer[cur_i + pos + 3]; // 1 per four
+				out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 2];
+				out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 1];
+				out_buffer[cur_i + pos + 3] = buffer[cur_i + pos];
+				arr_elts = *(uint32_t*)&out_buffer[cur_i + pos];
+				pos += 4;
+				for (; arr_elts > 0; arr_elts--) {
+					out_buffer[cur_i + pos] = buffer[cur_i + 3 + pos]; // 1 per four
+					out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 2];
+					out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 1];
+					out_buffer[cur_i + pos + 3] = buffer[cur_i + pos];
+					pos += 4;
+				}
+			} else if (type == 0x010C) { // Array of String
+				out_buffer[cur_i + pos] = buffer[cur_i + pos + 3]; // 1 per four
+				out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 2];
+				out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 1];
+				out_buffer[cur_i + pos + 3] = buffer[cur_i + pos];
+				arr_elts = *(uint32_t*)&out_buffer[cur_i + pos];
+				pos += 4;
+				for (; arr_elts > 0; arr_elts--) {
+					out_buffer[cur_i + pos] = buffer[cur_i + pos + 1]; // 1 per two
+					out_buffer[cur_i + pos + 1] = buffer[cur_i + pos];
+					length = *(uint16_t*)&out_buffer[cur_i + pos];
+					copy_name(length); // skip string name
+					pos = pos + 2 + length;
+				}
+			} else if (type == 0x010B) { // Array of Object
+				out_buffer[cur_i + pos] = buffer[cur_i + pos + 3]; // 1 per four
+				out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 2];
+				out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 1];
+				out_buffer[cur_i + pos + 3] = buffer[cur_i + pos];
+				arr_elts = *(uint32_t*)&out_buffer[cur_i + pos];
+				pos += 4;
+				for (; arr_elts > 0; arr_elts--) {
+					out_buffer[cur_i + pos] = buffer[cur_i + pos]; // 2 skip
+					out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 1];
+					out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 3]; // 1 per two
+					out_buffer[cur_i + pos + 3] = buffer[cur_i + pos + 2];
+					out_buffer[cur_i + pos + 4] = buffer[cur_i + pos + 7]; // 1 per four
+					out_buffer[cur_i + pos + 5] = buffer[cur_i + pos + 6];
+					out_buffer[cur_i + pos + 6] = buffer[cur_i + pos + 5];
+					out_buffer[cur_i + pos + 7] = buffer[cur_i + pos + 4];
+					pos += 8;
+				}
 			} else if ((type == 0x0105) || (type == 0x0305)) { // Bool or Ref's something...
 				out_buffer[cur_i + pos] = buffer[cur_i + pos]; // 1 skip
 				pos++;
@@ -1320,6 +1394,52 @@ void VMAD_Special(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 						pos += 2;
 						copy_name(length); // skip the array itself
 						pos = pos + 2 + length;
+					} else if ((type == 0x010D) || (type == 0x010E)) { // Array of Int32/Float
+						out_buffer[cur_i + pos] = buffer[cur_i + pos + 3]; // 1 per four
+						out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 2];
+						out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 1];
+						out_buffer[cur_i + pos + 3] = buffer[cur_i + pos];
+						arr_elts = *(uint32_t*)&out_buffer[cur_i + pos];
+						pos += 4;
+						for (; arr_elts > 0; arr_elts--) {
+							out_buffer[cur_i + pos] = buffer[cur_i + 3 + pos]; // 1 per four
+							out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 2];
+							out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 1];
+							out_buffer[cur_i + pos + 3] = buffer[cur_i + pos];
+							pos += 4;
+						}
+					} else if (type == 0x010C) { // Array of String
+						out_buffer[cur_i + pos] = buffer[cur_i + pos + 3]; // 1 per four
+						out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 2];
+						out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 1];
+						out_buffer[cur_i + pos + 3] = buffer[cur_i + pos];
+						arr_elts = *(uint32_t*)&out_buffer[cur_i + pos];
+						pos += 4;
+						for (; arr_elts > 0; arr_elts--) {
+							out_buffer[cur_i + pos] = buffer[cur_i + pos + 1]; // 1 per two
+							out_buffer[cur_i + pos + 1] = buffer[cur_i + pos];
+							length = *(uint16_t*)&out_buffer[cur_i + pos];
+							copy_name(length); // skip string name
+							pos = pos + 2 + length;
+						}
+					} else if (type == 0x010B) { // Array of Object
+						out_buffer[cur_i + pos] = buffer[cur_i + pos + 3]; // 1 per four
+						out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 2];
+						out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 1];
+						out_buffer[cur_i + pos + 3] = buffer[cur_i + pos];
+						arr_elts = *(uint32_t*)&out_buffer[cur_i + pos];
+						pos += 4;
+						for (; arr_elts > 0; arr_elts--) {
+							out_buffer[cur_i + pos] = buffer[cur_i + pos]; // 2 skip
+							out_buffer[cur_i + pos + 1] = buffer[cur_i + pos + 1];
+							out_buffer[cur_i + pos + 2] = buffer[cur_i + pos + 3]; // 1 per two
+							out_buffer[cur_i + pos + 3] = buffer[cur_i + pos + 2];
+							out_buffer[cur_i + pos + 4] = buffer[cur_i + pos + 7]; // 1 per four
+							out_buffer[cur_i + pos + 5] = buffer[cur_i + pos + 6];
+							out_buffer[cur_i + pos + 6] = buffer[cur_i + pos + 5];
+							out_buffer[cur_i + pos + 7] = buffer[cur_i + pos + 4];
+							pos += 8;
+						}
 					} else if (type == 0x0105) { // Bool
 						out_buffer[cur_i + pos] = buffer[cur_i + pos]; // 1 skip
 						pos++;
@@ -2160,16 +2280,19 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 						twoBytes_nextPerFour(buffer, out_buffer, &i);
 					}
 				} else if (current_val == 0x4F4E414D) { // ONAM's
-					if ((processed_glogal_signature == 0x4C534352) || // LSCR's
-							   (processed_glogal_signature == 0x534F504D)) // SOPM's
+					if (processed_glogal_signature == 0x4C534352) { // LSCR's
 					// При LSCR только 4 - 2 по 2 свап
-					// При SOPM только 0x18 - 1 по 2 ? (не сравнить, там палиндром, пусть свапится как соседи), 1 по 2 свап, 2 по 2 ? (не сравнить, там палиндром, пусть свапится как соседи), 1 по 2 свап, 1 по 2 ? (не сравнить, там ноль был, пусть свапится как соседи), 3 по 2 свап, 1 по 2 ? (не сравнить, там ноль был, пусть свапится как соседи), 2 по 2 свап
 						twoBytes_nextPerTwo(buffer, out_buffer, &i);
-					else
+					} else if (processed_glogal_signature == 0x534F504D) { // SOPM's
+					// При SOPM только 0x18, так копировать
+						twoBytes_nskip(buffer, out_buffer, &i);
+					} else {
 					// При REFR только 0, пропускать
 					// При RACE, INFO, SNDR только 4, свап
 					// При WRLD только 0x10, свап
+					// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке - при TES4 огромный список Overridden Forms, все свап
 						twoBytes_nextPerFour(buffer, out_buffer, &i);
+					}
 				} else if (current_val == 0x504E414D) { // PNAM
 					if ((processed_glogal_signature == 0x464C4F52) || // FLOR's
 						((processed_glogal_signature == 0x5041434B) && ((buffer[i + 5] != 4) || (buffer[i + 9] != 1)))) { // PACK' string
@@ -2222,10 +2345,12 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 						twoBytes_nextPerFour(buffer, out_buffer, &i);
 					}
 				} else if (current_val == 0x544E414D) { // TNAM
-					if (processed_glogal_signature == 0x434C4D54) {// CLMT's
+					if ((processed_glogal_signature == 0x434C4D54) || // CLMT's
+						(processed_glogal_signature == 0x57524C44)) { // WRLD's
 					// При CLMT только 6, так копировать
+					// При WRLD string, так копировать
 						twoBytes_nskip(buffer, out_buffer, &i);
-					} else if (processed_glogal_signature == 0x52454652) {// REFR's
+					} else if (processed_glogal_signature == 0x52454652) { // REFR's
 					// При REFR только 2, свап
 						twoBytes_nextPerTwo(buffer, out_buffer, &i);
 					} else {
@@ -2236,13 +2361,13 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 						twoBytes_nextPerFour(buffer, out_buffer, &i);
 					}
 				} else if (current_val == 0x554E414D) { // UNAM
-					if (buffer[i + 5] < 4) {
-						if (buffer[i + 5] == 2)
-						// При SNCT только 2, свап
-							twoBytes_nextPerTwo(buffer, out_buffer, &i);
-						else
-						// При PACK только 1, так копировать
-							twoBytes_nskip(buffer, out_buffer, &i);
+					if ((processed_glogal_signature == 0x5041434B) || // PACK's
+						(processed_glogal_signature == 0x57524C44)) { // WRLD's
+					// При PACK только 1, так копировать
+						twoBytes_nskip(buffer, out_buffer, &i);
+					} else if (processed_glogal_signature == 0x534E4354) { // SNCT's
+					// При SNCT только 2, свап
+						twoBytes_nextPerTwo(buffer, out_buffer, &i);
 					} else {
 					// При RACE, WEAP только 4, свап
 					// При IMAD только кратные не меньшие 16 значения, свап
@@ -2325,25 +2450,42 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				}
 				continue;
 			} else if (current_val == 0x4E414D32) { // NAM2
+				if ((processed_glogal_signature == 0x494E464F) || // INFO's
+					(processed_glogal_signature == 0x57415452)) { // WATR's
+				// Значения при INFO - 1 или string, всё так копировать
+				// При WATR string, так копировать
+					twoBytes_nskip(buffer, out_buffer, &i);
+				} else {
 				// При WRLD, IPCT, ARMA только 4, свап
 				// При IMAD только кратные 8 большие 16 значения, свап
 				// При PROJ только кратные 4 не меньшие 12 значения. Конкретно вторую четвёрку байт не сравнить, там были нули, но все остальные свапятся, значит пусть и те нули свапятся.
-				twoBytes_nextPerFour(buffer, out_buffer, &i);
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				}
 				continue;
 			} else if (current_val == 0x4E414D33) { // NAM3
-					// При RACE только 0, пропускать
-					// При WRLD, ARMA только 4, свап
-					// При IMAD только кратные 20 значения, свап					
+				if ((processed_glogal_signature == 0x494E464F) || // INFO's
+					(processed_glogal_signature == 0x57415452)) { // WATR's
+				// При INFO только 1, так копировать
+				// При WATR string, так копировать
+					twoBytes_nskip(buffer, out_buffer, &i);
+				} else {
+				// При RACE только 0, пропускать
+				// При WRLD, ARMA только 4, свап
+				// При IMAD только кратные 20 значения, свап					
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				}
 				continue;
 			} else if (current_val == 0x4E414D34) { // NAM4
-				if (processed_glogal_signature == 0x42505444) // BTPD's
+				if ((processed_glogal_signature == 0x42505444) || // BTPD's
+					(processed_glogal_signature == 0x57415452)) { // WATR's
 				// Значения при BTPD - 2 или string, всё так копировать
+				// При WATR string, так копировать
 					twoBytes_nskip(buffer, out_buffer, &i);
-				else
+				} else {
 				// При RACE, WRLD только 4, свап
 				// При IMAD только 0x10, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				}
 				continue;
 			} else if (current_val == 0x4E414D35) { // NAM5
 				// При BTPD только 0, пропускать
@@ -2432,8 +2574,8 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				// При ARMA только 0xC - 1 по 4 свап, 2 по 4 ? (там нули были, не сравнить, пусть свапится как в других MOxT)
 				twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
-// MO5S, BMCT, TDVT, XCLN, XILL, XWEM, XCCM, XORD, XPTL, XCZR, XCHG, XLRL, XATR, XLOD, ACPR, RCPR, ACUN, RCUN, ACSR, RCSR, ACID, ACEP, ACBS, TPLT, ATKR, OCOR, GWOR, PRKZ, PRKR, AIDT, DOFT, SOFT, DPLT, CRIF, FTST, TIAS, SPMV, TX06  не нашлись в Skyrim.esm
-// XCLL, XWCS, XCWT, XOCP, XMBP, CSMD, TPIC - нет в PS3'шном Skyrim.esm! Но они есть в ПК'шном!
+// MO5S, BMCT, TDVT, XCLN, XILL, XCCM, XORD, XPTL, XCZR, XCHG, XLOD, ACBS, TPLT, GWOR, PRKZ, PRKR, AIDT, DOFT, SOFT, DPLT, CRIF, FTST, TIAS, TX06  не нашлись в Skyrim.esm
+// XCLL, XWCS, XCWT, CSMD, - нет в PS3'шном Skyrim.esm! Но они есть в ПК'шном!
 			} else if (current_val == 0x474D5354) { // GMST
 
 				firstOxlO_nextComplicated(buffer, out_buffer, &i);
@@ -3029,6 +3171,91 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				continue;
 			} else if (current_val == 0x53504C4F) { // SPLO
 			// Только при RACE и только 4, свап
+				twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x424F4432) { // BOD2 !!! Эксклюзивно не на ПК
+			// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+			// При RACE, ARMO только 8. Я считаю, свап.
+				twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x41435352) { // ACSR
+			// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+			// Только при LCTN, кратные 16 значения, которые каждые 16 байт делать так - 3 по 4 свап, 2 по 2 свап
+				out_buffer[i + 4] = buffer[i + 5]; // two
+				out_buffer[i + 5] = buffer[i + 4];
+				for (long acsr = 0; acsr < *(uint16_t*)&out_buffer[i + 4]; acsr += 16) {
+					out_buffer[i + 6 + acsr] = buffer[i + 9 + acsr]; // 3 per four
+					out_buffer[i + 7 + acsr] = buffer[i + 8 + acsr];
+					out_buffer[i + 8 + acsr] = buffer[i + 7 + acsr];
+					out_buffer[i + 9 + acsr] = buffer[i + 6 + acsr];
+					out_buffer[i + 10 + acsr] = buffer[i + 13 + acsr];
+					out_buffer[i + 11 + acsr] = buffer[i + 12 + acsr];
+					out_buffer[i + 12 + acsr] = buffer[i + 11 + acsr];
+					out_buffer[i + 13 + acsr] = buffer[i + 10 + acsr];
+					out_buffer[i + 14 + acsr] = buffer[i + 17 + acsr];
+					out_buffer[i + 15 + acsr] = buffer[i + 16 + acsr];
+					out_buffer[i + 16 + acsr] = buffer[i + 15 + acsr];
+					out_buffer[i + 17 + acsr] = buffer[i + 14 + acsr];
+					out_buffer[i + 18 + acsr] = buffer[i + 19 + acsr]; // 2 per two
+					out_buffer[i + 19 + acsr] = buffer[i + 18 + acsr];
+					out_buffer[i + 20 + acsr] = buffer[i + 21 + acsr];
+					out_buffer[i + 21 + acsr] = buffer[i + 20 + acsr];
+				}
+				i = i + 6 + *(uint16_t*)&out_buffer[i + 4];
+				continue;
+			} else if (current_val == 0x41434543) { // ACEC
+			// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+			// Только при LCTN, большие 8 кратные 4 значения, которые первые 1 по 4 свап, остальные до конца 2 по 2 свап
+				out_buffer[i + 4] = buffer[i + 5]; // two
+				out_buffer[i + 5] = buffer[i + 4];
+				out_buffer[i + 6] = buffer[i + 9]; // 1 per for
+				out_buffer[i + 7] = buffer[i + 8];
+				out_buffer[i + 8] = buffer[i + 7];
+				out_buffer[i + 9] = buffer[i + 6];
+				i = i + 10;
+				for (long acec = 0; acec < ((*(uint16_t*)&out_buffer[i - 6]) - 4); acec += 4) {
+					out_buffer[i + acec] = buffer[i + 1 + acec]; // 2 per two
+					out_buffer[i + 1 + acec] = buffer[i + acec];
+					out_buffer[i + 2 + acec] = buffer[i + 3 + acec];
+					out_buffer[i + 3 + acec] = buffer[i + 2 + acec];
+				}
+				i = i + *(uint16_t*)&out_buffer[i - 6] - 4;
+				continue;
+			} else if ((current_val == 0x41435052) || // ACPR
+					   (current_val == 0x41434550)) { // ACEP
+			// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+			// Только при LCTN, кратные 12 значения, которые каждые 12 байт делать так - 2 по 4 свап, 2 по 2 свап
+				out_buffer[i + 4] = buffer[i + 5]; // two
+				out_buffer[i + 5] = buffer[i + 4];
+				for (long acsr = 0; acsr < *(uint16_t*)&out_buffer[i + 4]; acsr += 12) {
+					out_buffer[i + 6 + acsr] = buffer[i + 9 + acsr]; // 2 per four
+					out_buffer[i + 7 + acsr] = buffer[i + 8 + acsr];
+					out_buffer[i + 8 + acsr] = buffer[i + 7 + acsr];
+					out_buffer[i + 9 + acsr] = buffer[i + 6 + acsr];
+					out_buffer[i + 10 + acsr] = buffer[i + 13 + acsr];
+					out_buffer[i + 11 + acsr] = buffer[i + 12 + acsr];
+					out_buffer[i + 12 + acsr] = buffer[i + 11 + acsr];
+					out_buffer[i + 13 + acsr] = buffer[i + 10 + acsr];
+					out_buffer[i + 14 + acsr] = buffer[i + 15 + acsr]; // 2 per two
+					out_buffer[i + 15 + acsr] = buffer[i + 14 + acsr];
+					out_buffer[i + 16 + acsr] = buffer[i + 17 + acsr];
+					out_buffer[i + 17 + acsr] = buffer[i + 16 + acsr];
+				}
+				i = i + 6 + *(uint16_t*)&out_buffer[i + 4];
+				continue;
+			} else if (current_val == 0x4143554E) { // ACUN
+			// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+			// Только при LCTN, кратные 12 значения, свап
+				twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x41434944) { // ACID
+			// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+			// Только при LCTN, кратные 4 значения, свап
+				twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x584C524C) { // XLRL
+			// Задействована хитрыми моддерами USLEEP
+			// При REFR, ACHR только 4, свап
 				twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
 			} else if (current_val == 0x424F4454) { // BODT
@@ -4302,9 +4529,10 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				// Семь штук при REGN и только 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
-			} else if (current_val == 0x56484754) { // VHGT !!! Эксклюзивно не на ПК
-				// Только 0x0448 8 в PS3's Skyrim.esm. Их длины чётные, но что с ними делать хз, сравнить не с чем. На вид какие-то сырые байты... Пускай так и копируются все как есть без изменений. Всего три штуки.
-					twoBytes_nskip(buffer, out_buffer, &i);
+			} else if (current_val == 0x52435352) { // RCSR
+				// Задействована хитрыми моддерами USLEEP
+				// Семь штук при LCTN, кратные 4 значения, свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
 			} else if (current_val == 0x41545854) { // ATXT !!! Эксклюзивно не на ПК
 				// Только 8 в PS3's Skyrim.esm. Я считаю, свап. Их всего пара штук длиной 8.
@@ -4319,6 +4547,12 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 					XXXX_Special(buffer, out_buffer, &i);
 
 				continue;
+			} else if (current_val == 0x58415452) { // XATR
+				// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+				// Восемь штук при REFR и только 4. Значения мало что говорящие... В TES5Edit
+				// это Attached Reference, так что, предполагаю, свап.
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
 			} else if (current_val == 0x5843564C) { // XCVL !! предположено !!
 				// Семь штук при REFR и только 0xC - 1 по 4 ?, 1 по 4 свап, 1 по 4 ? (там нули были где "?", не сравнить, пусть свапится)
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
@@ -4331,6 +4565,27 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				// Пять штук при RACE и только 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
+			} else if (current_val == 0x54504943) { // TPIC
+				// Задействована хитрыми моддерами USLEEP
+				// Пять штук при INFO и только 4. Не с чем сравнить... В TES5Edit их не видно...
+				// Если верить инфе с инета, где говорится, что там FormID, то свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x52434543) { // RCEC
+				// Задействована хитрыми моддерами USLEEP
+				// Пять штук при LCTN и только 8 - 1 по 4 свап, 2 по 2 свап
+					out_buffer[i + 4] = buffer[i + 5]; // two
+					out_buffer[i + 5] = buffer[i + 4];
+					out_buffer[i + 6] = buffer[i + 9]; // 1 per for
+					out_buffer[i + 7] = buffer[i + 8];
+					out_buffer[i + 8] = buffer[i + 7];
+					out_buffer[i + 9] = buffer[i + 6];
+					out_buffer[i + 10] = buffer[i + 11]; // 2 per two
+					out_buffer[i + 11] = buffer[i + 10];
+					out_buffer[i + 12] = buffer[i + 13];
+					out_buffer[i + 13] = buffer[i + 12];
+					i = i + 14;
+				continue;
 			} else if (current_val == 0x58524E4B) { // XRNK
 				// Четыре штуки при REFR и только 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
@@ -4338,6 +4593,10 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 			} else if (current_val == 0x464E4D4B) { // FNMK
 				// Четыре штуки при FURN и только 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x56484754) { // VHGT !!! Эксклюзивно не на ПК
+				// Только 0x0448 8 в PS3's Skyrim.esm. Их длины чётные, но что с ними делать хз, сравнить не с чем. На вид какие-то сырые байты... Пускай так и копируются все как есть без изменений. Всего три штуки.
+					twoBytes_nskip(buffer, out_buffer, &i);
 				continue;
 			} else if (current_val == 0x564E4D4C) { // VNML !!! Эксклюзивно не на ПК
 				// Только 0x0CC3 в PS3's Skyrim.esm. Я считаю, копировать как есть, т.к. их длины нечётные. Всего три штуки.
@@ -4363,6 +4622,18 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				// Три штуки при ACHR и только 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
+			} else if (current_val == 0x584F4350) { // XOCP
+				// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+				// Три штуки при REFR и только 0x24. Значения мало что говорящие... В TES5Edit
+				// это Occlusion Plane Data, что представляет из себя девять float значений.
+				// Раз float'ы, значит, предполагаю, свап.
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x5243554E) { // RCUN
+				// Задействована хитрыми моддерами USLEEP
+				// Три штуки при LCTN, кратные 4 значения, свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
 			} else if (current_val == 0x58465643) { // XFVC
 				// Две штуки при REFR и только 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
@@ -4370,6 +4641,16 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 			} else if (current_val == 0x434F4544) { // COED
 				// Две штуки при CONT, LVLN и только 0xC - 1 по 4 свап, 1 по 4 ? (палиндром, не сравнить, "Required Rank", я считаю, свап), 1 по 4 свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x53504D56) { // SPMV
+				// На PS3'шном Dragonborn, что изначально в не-родном для PS3 LE-порядке.
+				// Две штуки при RACE и только 4, свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x5857454D) { // XWEM
+				// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+				// Две штуки только при WRLD string, так копировать
+					twoBytes_nskip(buffer, out_buffer, &i);
 				continue;
 			} else if (current_val == 0x58435A41) { // XCZA
 				// Одна штука длиной в 4 в Skyrim.esm, и то со значением 0. Нафига?..
@@ -4391,6 +4672,20 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				// Одна штука длиной в 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
+			} else if (current_val == 0x494E4343) { // INCC
+				// Одна штука в Dawnguard длиной в 4, свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x41544B52) { // ATKR
+				// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+				// Одна штука при RACE и только 4, свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x52435052) { // RCPR
+				// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+				// Одна штука при LCTN и только 0xC, свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
 			} else if (current_val == 0x53504F52) { // SPOR
 				// Одна штука при QUST и только 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
@@ -4399,10 +4694,27 @@ void FourTwoFour_skip(const uint8_t *buffer, uint8_t *out_buffer, long *i) {
 				// Одна штука при NAVI и только 4, свап
 					twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
+			} else if (current_val == 0x4E565349) { // NVSI
+				// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+				// Одна штука при NAVI и только E4, свап
+				// На ПК'шном Dawnguard - одна штука при NAVI и только 4, свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
+				continue;
 			} else if (current_val == 0x4E415649) { // NAVI !!! check!
 
 				firstOxlO_nextComplicated(buffer, out_buffer, &i);
 
+				continue;
+			} else if (current_val == 0x584D4250) { // XMBP
+				// На PS3'шном Dawnguard, что изначально в не-родном для PS3 LE-порядке.
+				// Одна штука длиной в 4 при REFR, и то со значением 0. Нафига?..
+				// На ПК'шном Dawnguard - их где-то с-десять, но везде так же ноль.
+					twoBytes_nskip(buffer, out_buffer, &i);
+				continue;
+			} else if (current_val == 0x4F434F52) { // OCOR
+				// Задействована хитрыми моддерами USLEEP
+				// Одна штука при QUST и только 4, свап
+					twoBytes_nextPerFour(buffer, out_buffer, &i);
 				continue;
 			} else if (current_val == 0x4D415354) { // MAST
 				// Количество присутствующих соответствует количеству мастер-файлов, на которых
